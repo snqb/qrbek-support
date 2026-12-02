@@ -4,7 +4,7 @@ import {
   inspectQr,
   normalizePage,
   paymentTarget,
-} from "./payment.js?v=20260922-amount2";
+} from "./payment.js?v=20261202-payqr";
 import { formatExpiry } from "./page-expiry.js";
 import { bindBuilderUploadInteractions } from "./builder-upload.js";
 
@@ -100,13 +100,17 @@ function initBuilder() {
   if (!form) return;
   const list = $("#methods-list");
   let methods = [];
+  const shareOrigin = location.origin === "https://qrbek.xyz"
+    ? "https://tap.qrbek.xyz"
+    : location.origin;
+  const shareHost = new URL(shareOrigin).host;
   const slugInput = $("#page-slug");
   const updateSlugPreview = () => {
     const slug = slugInput.value.trim().toLowerCase();
     setText(
       $("#slug-preview"),
       slug
-        ? `${location.host}/@${slug}`
+        ? `${shareHost}/@${slug}`
         : "Оставьте пустым для случайного адреса.",
     );
     slugInput.removeAttribute("aria-invalid");
@@ -313,8 +317,7 @@ function initBuilder() {
       if (!validId || created.path !== expectedPath || created.expiresAt !== null) {
         throw new Error("Сервер вернул некорректный адрес или срок страницы.");
       }
-      const path = created.path;
-      const url = `${location.origin}${path}`;
+      const url = shareOrigin + created.path;
       setText($("#success-title"), normalized.title || "Оплата по QR");
       setText(
         $("#success-summary"),
@@ -324,7 +327,7 @@ function initBuilder() {
       );
       setText($("#success-expiry"), formatExpiry(created.expiresAt));
       $("#published-url").textContent = url;
-      $("#open-link").href = path;
+      $("#open-link").href = url;
       show($("#success-panel"));
       hide(form);
       $("#success-heading").focus();

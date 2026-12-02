@@ -3,12 +3,15 @@ const MAX_QR_BYTES = 20_000;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
 
-/** Public bank catalog. Prefixes are the only ELQR URL wrappers accepted here. */
+/** Public bank catalog. The neutral PayQR wrapper is not a bank. */
+// App prefixes are the matched data-deeplink values from https://pay.payqr.kg/.
+// They are sender routes only, never accepted as incoming QR wrappers.
 export const BANKS = Object.freeze([
   {
     id: "mbank",
     name: "MBANK",
     prefix: "https://app.mbank.kg/qr/#",
+    appPrefix: "elqr-mbank://payqr.kg#",
     icon: "/assets/banks/mbank.png",
     allowAsSource: true,
   },
@@ -23,6 +26,7 @@ export const BANKS = Object.freeze([
     id: "optima",
     name: "Optima Bank",
     prefix: "https://mobile.optima24.kg/my-qr/confirm-screen?qr-url=#",
+    appPrefix: "elqr-optima://payqr.kg#",
     icon: "/assets/banks/optima.png",
     allowAsSource: true,
   },
@@ -30,6 +34,7 @@ export const BANKS = Object.freeze([
     id: "demir",
     name: "DemirBank",
     prefix: "https://retail.demirbank.kg/#",
+    appPrefix: "elqr-demirbank://payqr.kg#",
     icon: "/assets/banks/demir.png",
     allowAsSource: true,
   },
@@ -37,6 +42,7 @@ export const BANKS = Object.freeze([
     id: "odengi",
     name: "О! Деньги",
     prefix: "https://api.dengi.o.kg/#",
+    appPrefix: "elqr-obank://payqr.kg/#",
     icon: "/assets/banks/odengi.png",
     allowAsSource: true,
   },
@@ -58,6 +64,7 @@ export const BANKS = Object.freeze([
     id: "simbank",
     name: "Simbank",
     prefix: "https://simbank.kg/scan_to_pay?payload=#",
+    appPrefix: "elqr-simbank://payqr.kg#",
     icon: "/assets/banks/simbank.png",
     allowAsSource: true,
   },
@@ -65,6 +72,7 @@ export const BANKS = Object.freeze([
     id: "kompanion",
     name: "Компаньон",
     prefix: "https://24.kompanion.kg/qr/#",
+    appPrefix: "elqr-kompanion://payqr.kg#",
     icon: "/assets/banks/kompanion.png",
     allowAsSource: true,
   },
@@ -72,6 +80,7 @@ export const BANKS = Object.freeze([
     id: "kicb",
     name: "KICB",
     prefix: "https://bank.kicb.net/#",
+    appPrefix: "kicb-elqr://payqr.kg#",
     icon: "/assets/banks/kicb.png",
     allowAsSource: true,
   },
@@ -107,6 +116,7 @@ export const BANKS = Object.freeze([
     id: "finik",
     name: "Finik",
     prefix: "https://qr.finik.kg/#",
+    appPrefix: "elqr-finik://payqr.kg#",
     icon: "/assets/banks/finik.png",
     allowAsSource: true,
   },
@@ -407,13 +417,6 @@ function merchantBank(merchantId) {
   return selected;
 }
 
-function wrapperFor(value) {
-  const hash = value.indexOf("#");
-  if (hash < 0 || value.indexOf("#", hash + 1) >= 0) return null;
-  const prefix = value.slice(0, hash + 1);
-  return BANKS.find((bank) => bank.prefix === prefix) || null;
-}
-
 function sbpUrl(value) {
   if (!value.startsWith("https://qr.nspk.ru/")) return false;
   let parsed;
@@ -529,12 +532,15 @@ function parseElqrSource(value) {
   const trimmed = value.trim();
   let payload = trimmed;
   let wrapper = null;
+  let neutral = false;
   if (!trimmed.startsWith("0002")) {
-    wrapper = wrapperFor(trimmed);
-    if (!wrapper) {
-      error("разрешён только известный URL банка Кыргызстана или raw ELQR");
-    }
     const hash = trimmed.indexOf("#");
+    const prefix = trimmed.slice(0, hash + 1);
+    neutral = /^https:\/\/(?:pay\.)?payqr\.kg\/?#$/.test(prefix);
+    wrapper = BANKS.find((bank) => bank.prefix === prefix);
+    if ((!wrapper && !neutral) || trimmed.indexOf("#", hash + 1) !== -1) {
+      error("разрешён только известный платёжный URL Кыргызстана или raw ELQR");
+    }
     payload = decodeFragmentOnce(trimmed.slice(hash + 1));
   }
   if (!payload.startsWith("0002") || utf8Size(payload) > MAX_QR_BYTES) {
@@ -569,7 +575,7 @@ function parseElqrSource(value) {
   const merchant = merchantBank(details.merchantId);
   const routeBank = merchant || wrapper;
   if (!routeBank) error("банк получателя не распознан");
-  return { trimmed, payload, parsed, wrapper, routeBank, details, amount };
+  return { payload, parsed, routeBank, details, amount, neutral };
 }
 
 function canRewriteAmount(source) {
@@ -609,12 +615,11 @@ export async function inspectQr(value) {
   };
 }
 
-function encodeFragmentPayload(payload) {
-  return encodeURIComponent(payload);
-}
-
-function wrapPayload(payload, bank) {
-  return bank.prefix + encodeFragmentPayload(payload);
+function elqrLinks(fragment, bank, withAppLink) {
+  const url = bank.prefix + fragment;
+  return withAppLink && bank.appPrefix
+    ? { url, appUrl: bank.appPrefix + fragment }
+    : { url };
 }
 
 export async function paymentTarget(value, amount = "", sourceBankId = "") {
@@ -645,32 +650,19 @@ export async function paymentTarget(value, amount = "", sourceBankId = "") {
       error("этот банк нельзя выбрать как банк оплаты");
     }
   }
-  const targetUrl = (payload) => wrapPayload(payload, selectedBank);
-  const qrTextFor = (payload, url, preserveOriginal = false) =>
-    preserveOriginal
-      ? (trimmed.startsWith("0002") ? payload : (sourceBankId ? url : trimmed))
-      : (trimmed.startsWith("0002") ? payload : url);
+  const raw = trimmed.startsWith("0002");
   const existing = source.amount;
-  if (!requested) {
-    const url = trimmed.startsWith("0002") || sourceBankId
-      ? targetUrl(source.payload)
-      : trimmed;
+  if (
+    !requested ||
+    (existing !== null && amountCents(existing) === amountCents(requested))
+  ) {
+    const links = raw || sourceBankId || source.neutral
+      ? elqrLinks(encodeURIComponent(source.payload), selectedBank, sourceBankId !== "")
+      : { url: trimmed };
     return {
-      qrText: qrTextFor(source.payload, url, true),
-      url,
+      qrText: raw ? source.payload : trimmed,
+      ...links,
       amount: amountCents(existing ?? "") === 0n ? "" : existing ?? "",
-      amountApplied: false,
-      notice: "",
-    };
-  }
-  if (existing && amountCents(existing) === amountCents(requested)) {
-    const url = trimmed.startsWith("0002") || sourceBankId
-      ? targetUrl(source.payload)
-      : trimmed;
-    return {
-      qrText: qrTextFor(source.payload, url, true),
-      url,
-      amount: existing,
       amountApplied: false,
       notice: "",
     };
@@ -686,10 +678,11 @@ export async function paymentTarget(value, amount = "", sourceBankId = "") {
     requested,
     checks.scheme,
   );
-  const url = targetUrl(rewritten);
+  const fragment = encodeURIComponent(rewritten);
+  const links = elqrLinks(fragment, selectedBank, sourceBankId !== "");
   return {
-    qrText: qrTextFor(rewritten, url),
-    url,
+    qrText: raw ? rewritten : source.routeBank.prefix + fragment,
+    ...links,
     amount: requested,
     amountApplied: true,
     notice: "",

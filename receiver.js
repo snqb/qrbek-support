@@ -4,7 +4,7 @@ import {
   inspectQr,
   normalizePage,
   paymentTarget,
-} from "./payment.js?v=20260922-amount2";
+} from "./payment.js?v=20261202-payqr";
 import { expiryTimestamp, formatExpiry, watchPageExpiry } from "./page-expiry.js";
 import {
   clearReceiverBankLinks,
