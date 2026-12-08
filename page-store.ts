@@ -1,6 +1,7 @@
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { dirname } from "node:path";
 import { migratePageStore } from "./page-store-schema.ts";
+import { OwnerPageStore, type ManagedPage } from "./owner-page-store.ts";
 
 export const PAGE_DAY_MS = 86_400_000;
 export const DEFAULT_PAGE_LIFETIME_DAYS = null;
@@ -31,17 +32,18 @@ export type StoredPage = {
   accessKey: string | null;
 };
 
-export type PageStoreErrorCode = "slug_taken" | "capacity";
+export type PageStoreErrorCode = "slug_taken" | "capacity" | "not_owned" | "revision_conflict";
 
 export class PageStoreError extends Error {
   readonly code: PageStoreErrorCode;
 
   constructor(code: PageStoreErrorCode) {
-    super(
-      code === "slug_taken"
-        ? "Такой адрес уже занят."
-        : "Лимит страниц исчерпан.",
-    );
+    super({
+      slug_taken: "Такой адрес уже занят.",
+      capacity: "Лимит страниц исчерпан.",
+      not_owned: "Страница недоступна.",
+      revision_conflict: "Страница уже изменилась.",
+    }[code]);
     this.name = "PageStoreError";
     this.code = code;
   }
@@ -71,6 +73,7 @@ export class PageStore {
   readonly maxRecords: number;
   private readonly database: DatabaseSync;
   private readonly insertStatement: StatementSync;
+  private readonly owners: OwnerPageStore;
   private readonly reserveAddressStatement: StatementSync;
   private readonly getStatement: StatementSync;
   private readonly countStatement: StatementSync;
@@ -79,6 +82,7 @@ export class PageStore {
   private readonly now: () => number;
   private cleanupTimer?: NodeJS.Timeout;
   private closed = false;
+  private deletionCheckpointPending = false;
 
   constructor(options: PageStoreOptions) {
     if (!options.path) throw new Error("QRBEK_DB_PATH is required");
@@ -105,6 +109,8 @@ export class PageStore {
       this.database.close();
       throw error;
     }
+    // Recover a deletion committed immediately before a previous process exited.
+    this.checkpointDeletedContent();
     this.reserveAddressStatement = this.database.prepare(
       "INSERT INTO page_addresses (id) VALUES (?) ON CONFLICT(id) DO NOTHING",
     );
@@ -114,6 +120,7 @@ export class PageStore {
     this.getStatement = this.database.prepare(
       "SELECT id, page_json, created_at, expires_at, access_key FROM pages WHERE id = ?",
     );
+    this.owners = new OwnerPageStore(this.database, this.maxRecords, this.now);
     this.countStatement = this.database.prepare(
       "SELECT COUNT(*) AS count FROM pages WHERE expires_at IS NULL OR expires_at > ?",
     );
@@ -121,10 +128,58 @@ export class PageStore {
       "DELETE FROM pages WHERE expires_at <= ?",
     );
     this.nextExpiryStatement = this.database.prepare(
-      "SELECT MIN(expires_at) AS next FROM pages",
+      `SELECT (SELECT MIN(expires_at) FROM pages) AS nextPage,
+              (SELECT MIN(expires_at) FROM owner_challenges) AS nextCeremony`,
     );
     this.purgeExpired();
   }
+  dbForOwnership(): DatabaseSync {
+    this.ensureOpen();
+    return this.database;
+  }
+
+  ownerCreate(ownerId: string, page: PageV1, slug?: string): ManagedPage {
+    this.ensureOpen();
+    return this.owners.create(ownerId, page, slug);
+  }
+
+  ownerUpdate(ownerId: string, id: string, revision: number, page: PageV1, slug?: string): ManagedPage {
+    this.ensureOpen();
+    return this.owners.update(ownerId, id, revision, page, slug);
+  }
+
+  ownerList(ownerId: string): ManagedPage[] {
+    this.ensureOpen();
+    return this.owners.list(ownerId);
+  }
+
+  ownerDelete(ownerId: string): { deleted: true } {
+    this.ensureOpen();
+    return this.owners.delete(ownerId);
+  }
+
+  /** Run only after the deletion transaction commits; retry if a reader holds the WAL. */
+  cleanupOwnerDeletion(): void {
+    this.deletionCheckpointPending = true;
+    this.checkpointDeletedContent();
+    this.scheduleCleanup();
+  }
+
+  private checkpointDeletedContent(): void {
+    try {
+      const result = this.database.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
+      this.deletionCheckpointPending = Number(result?.busy) !== 0;
+    } catch {
+      this.deletionCheckpointPending = true;
+    }
+  }
+
+  getCanonicalAddress(publicId: string): string | null {
+    this.ensureOpen();
+    if (!isValidPageId(publicId)) return null;
+    return this.owners.canonicalAddress(publicId);
+  }
+
 
   count(): number {
     this.ensureOpen();
@@ -203,7 +258,7 @@ export class PageStore {
   get(id: string): StoredPage | null {
     this.ensureOpen();
     if (!isValidPageId(id)) return null;
-    const row = this.getStatement.get(id) as {
+    const row = this.getStatement.get(this.owners.pageIdForAddress(id) ?? id) as {
       id?: string;
       page_json?: string;
       created_at?: string;
@@ -240,21 +295,24 @@ export class PageStore {
   /** Remove payloads, including SQLite free-page and WAL copies. */
   purgeExpired(): number {
     this.ensureOpen();
-    const result = this.deleteExpiredStatement.run(new Date(this.now()).toISOString());
+    const now = this.now();
+    const result = this.deleteExpiredStatement.run(new Date(now).toISOString());
+    const ceremonies = this.database.prepare("DELETE FROM owner_challenges WHERE expires_at <= ?").run(now);
     const removed = Number(result.changes);
-    if (removed > 0) this.database.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    if (removed || ceremonies.changes || this.deletionCheckpointPending) this.checkpointDeletedContent();
     this.scheduleCleanup();
     return removed;
   }
 
-  private scheduleCleanup(): void {
+  scheduleCleanup(): void {
     clearTimeout(this.cleanupTimer);
-    const row = this.nextExpiryStatement.get() as { next: string | null };
-    // The hourly bound also discovers inserts by another process. An expired
-    // page is denied on every read, even if the event loop delayed this timer.
-    const delay = row.next === null
-      ? 3_600_000
-      : Math.max(1, Math.min(Date.parse(row.next) - this.now(), 3_600_000));
+    const row = this.nextExpiryStatement.get() as { nextPage: string | null; nextCeremony: number | null };
+    // Run even when a user abandons an unpublished QR draft at the passkey
+    // prompt and the service receives no more requests.
+    const now = this.now();
+    const deadline = Math.min(row.nextPage ? Date.parse(row.nextPage) : Infinity, row.nextCeremony ?? Infinity,
+      this.deletionCheckpointPending ? now + 60_000 : Infinity);
+    const delay = Math.max(1, Math.min(deadline - now, 3_600_000));
     this.cleanupTimer = setTimeout(() => {
       try {
         this.purgeExpired();

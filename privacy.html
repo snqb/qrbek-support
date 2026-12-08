@@ -122,9 +122,9 @@
 
       <article id="ru">
         <h1>Политика конфиденциальности</h1>
-        <p class="meta">QRbek · действует с 6 октября 2026 года</p>
+        <p class="meta">QRbek · редакция от 8 декабря 2026 года</p>
         <div
-          class="summary"><strong>Коротко:</strong> адресная книга QRbek хранится на устройстве. Если вы создаёте короткую ссылку в приложении или на сайте, выбранные QR и данные страницы публикуются на сервере. Фото не загружаются. Аккаунты, реклама, аналитика и трекинг не используются.</div>
+          class="summary"><strong>Коротко:</strong> адресная книга и фото остаются на устройстве. Когда вы публикуете ссылку, выбранные QR и данные страницы становятся доступны каждому, у кого есть её адрес. Для управления новой постоянной ссылкой нужен ключ доступа. Рекламы, аналитики и трекинга нет.</div>
 
         <section>
           <h2>1. Что обрабатывает приложение</h2>
@@ -141,7 +141,7 @@
         </section>
         <section>
           <h2>3. Хранение и передача</h2>
-          <p>Адресная книга мобильного приложения хранится на устройстве и в экспортных файлах, которые вы создаёте сами. Приложение не загружает галерею или адресную книгу. Только при нажатии «Создать ссылку» выбранные QR, их подписи и данные страницы передаются на сервер. У QRbek нет облачного профиля пользователя. Условия публикации описаны ниже.</p>
+          <p>Адресная книга хранится на устройстве и в экспортных файлах, которые вы создаёте сами. QRbek не загружает галерею или адресную книгу. Когда вы создаёте или редактируете платёжную страницу, приложение передаёт на сервер выбранные QR, их подписи и данные страницы.</p>
         </section>
         <section>
           <h2>4. Банковские приложения</h2>
@@ -149,16 +149,17 @@
         </section>
         <section>
           <h2>Платёжные страницы и публичные ссылки</h2>
-          <p>При создании ссылки QRbek сохраняет выбранные QR, подписи, заголовок, комментарий, сумму, адрес страницы и время создания. Регистрация не нужна. Данные доступны каждому обладателю ссылки. Новые постоянные именные адреса имеют вид /@имя и не содержат кода key.</p>
-          <p>Новые ссылки на коллекцию QR не имеют автоматического срока окончания: опубликованные данные хранятся до удаления по вашему запросу. Короткий «Запросить деньги» действует 7 дней. Ранее созданные временные ссылки и ссылки из старых версий приложения сохраняют указанный при публикации срок; после него сервер удаляет содержимое страницы. Старые страницы без указанного срока сохраняют прежнее ограничение — 1095 дней от создания. Изменить срок существующей ссылки можно только по отдельному запросу её автора. Локальные QR и контакты по возрасту не удаляются.</p>
-          <p>Фото распознаются локально и не загружаются на сервер. Опубликованную страницу нельзя отредактировать или самостоятельно отозвать. Для удаления напишите на <a href="mailto:s7b5en@gmail.com">s7b5en@gmail.com</a>. После удаления содержимого сервер сохраняет только занятый идентификатор адреса, чтобы старая ссылка никогда не открыла чужие реквизиты. Старые полные ссылки с key продолжают работать в пределах своего срока. Удаление QR из приложения не удаляет опубликованную страницу.</p>
+          <p>QRbek сохраняет выбранные QR, подписи, заголовок, комментарий, сумму, адрес, время создания и срок действия страницы. У постоянной ссылки нет срока окончания. Разовый запрос действует до указанной даты. По истечении срока сервер удаляет содержимое; срок уже созданных ссылок не меняется.</p>
+          <p>Для управления новой постоянной ссылкой QRbek сохраняет идентификатор владельца, идентификатор и открытый ключ учётных данных, данные проверки и связь с его страницами. Запрос на подтверждение действия действует не более пяти минут. Закрытый ключ и биометрические данные QRbek не получает.</p>
+          <p>Владелец может заменить QR или переименовать адрес с помощью ключа доступа. Прежние адреса остаются за этой же страницей и ведут на новый адрес. Для просмотра и разовых запросов ключ не нужен. Старую страницу, созданную без ключа, нельзя присвоить или отредактировать по ссылке.</p>
+          <p>Чтобы удалить учётную запись владельца, откройте «Мои ссылки» в приложении или <a href="/#delete-owner">на сайте</a>, выберите ключ доступа и нажмите «Удалить владельца и ссылки». После подтверждения тем же ключом сервер удалит все постоянные страницы этого владельца, историю их переименований и связанные серверные учётные данные. Адреса останутся зарезервированы без связи с владельцем, чтобы старые ссылки не достались другому получателю. Локальные QR, контакты и история не удаляются. Запись ключа может остаться в менеджере паролей устройства; удалить её можно там.</p>
           <p>Старые ссылки с данными после символа # продолжают работать без серверной записи. Их данные не зашифрованы и доступны каждому обладателю полной ссылки. Браузер не передаёт фрагмент после # хостингу. Копии таких ссылок нельзя отозвать.</p>
           <p>Ссылки могут остаться в истории браузера, буфере обмена и переписке. Сервисы, через которые вы их отправляете, обрабатывают их по своим правилам. Не публикуйте секреты или чужие реквизиты без разрешения.</p>
           <p>Сайт и база коротких ссылок размещены на Railway. Хостинг получает технические данные запросов, включая IP-адрес и адрес запрошенной страницы. Аналитики, сторонних шрифтов и рекламных трекеров нет. При открытии оплаты выбранный банк получает платёжные реквизиты.</p>
         </section>
         <section>
           <h2>5. Удаление</h2>
-          <p>Вы можете удалить отдельные записи или сбросить локальные данные из настроек QRbek. Удаление приложения удаляет его локальное хранилище. Созданные вами экспортные файлы и сохранённые изображения удаляются вами отдельно.</p>
+          <p>Вы можете удалить отдельные записи или сбросить локальные данные из настроек QRbek. Удаление приложения удаляет его локальное хранилище, но не опубликованные страницы и серверную учётную запись владельца. Созданные вами экспортные файлы и сохранённые изображения удаляются вами отдельно. Для удаления старой страницы без ключа доступа или при потере всех копий ключа напишите на <a href="mailto:s7b5en@gmail.com">s7b5en@gmail.com</a>.</p>
         </section>
         <section>
           <h2>6. Дети и изменения</h2>
@@ -173,9 +174,9 @@
 
       <article id="en" class="english" lang="en">
         <h1>Privacy Policy</h1>
-        <p class="meta">QRbek · effective October 6, 2026</p>
+        <p class="meta">QRbek · revised December 8, 2026</p>
         <div
-          class="summary"><strong>In short:</strong> QRbek stores its address book on your device. When you create a short link in the app or on the website, QRbek publishes your selected QR codes and page details. QRbek does not upload photos. We use no accounts, advertising, analytics, or tracking.</div>
+          class="summary"><strong>In short:</strong> your address book and photos stay on your device. When you publish a link, anyone with its address can read the selected QR codes and page details. Managing a new permanent link requires a passkey. There is no advertising, analytics, or tracking.</div>
 
         <section>
           <h2>1. Data processed on your device</h2>
@@ -192,7 +193,7 @@
         </section>
         <section>
           <h2>3. Storage and disclosure</h2>
-          <p>The mobile app stores its address book on your device and in export files you create. It does not upload your photo library or address book. Only when you tap “Create link” does it send the selected QR codes, labels, and page details to the server. QRbek has no cloud user profile. The next section describes public pages.</p>
+          <p>The mobile app stores its address book on your device and in export files you create. It does not upload your photo library or address book. When you create or edit a payment page, the app sends the selected QR codes, labels, and page details to the server.</p>
         </section>
         <section>
           <h2>4. Banking apps</h2>
@@ -200,16 +201,17 @@
         </section>
         <section>
           <h2>Payment pages and public links</h2>
-          <p>When you create a link, QRbek stores the selected QR codes, labels, title, note, amount, page address, and creation time. No account is required. Anyone with the link can read the page. New permanent custom addresses use /@name and contain no key code.</p>
-          <p>New QR collection links have no automatic expiration: published data stays until you request deletion. Quick money requests last 7 days. Existing temporary links and links from older app versions keep the lifetime stated when they were published; the server deletes their content at expiry. Older pages without an explicit lifetime keep the previous 1095-day limit from creation. An existing link's lifetime changes only on a separate request from its author. Local QR codes and contacts have no age-based deletion.</p>
-          <p>Photos are read locally and never uploaded. Published pages cannot be edited or removed through the app or website. For deletion, email <a href="mailto:s7b5en@gmail.com">s7b5en@gmail.com</a>. After deleting content, the server retains only the reserved address identifier so an old link can never open another recipient's payment details. Old full links containing key remain valid until their deadline. Deleting a QR from the app does not delete a published page.</p>
+          <p>QRbek stores the selected QR codes, labels, title, note, amount, page address, creation time, and expiry. Permanent links have no expiry. A one-time request works until its stated expiry, when the server deletes the contents. Existing deadlines do not change.</p>
+          <p>To let you manage new permanent links, QRbek stores an owner identifier, credential identifier, public key, verification metadata, and which pages belong to that owner. An action-confirmation challenge is valid for no more than five minutes. QRbek never receives your private key or biometrics.</p>
+          <p>The owner can replace QR codes or rename the address using their passkey. Previous addresses stay reserved for the same page and lead to the new address. Readers and one-time requests do not need a passkey. A public address cannot be used to claim or edit an older page created without a passkey.</p>
+          <p>To delete your link-owner account, open My links in the app or <a href="/#delete-owner">on the website</a>, select your passkey, and choose Delete owner and links. After confirmation with the same passkey, the server deletes that owner's permanent pages, rename bindings, and server-side credentials. The addresses remain reserved without an owner association so old links cannot be reassigned to another recipient. Local QRs, contacts, and history stay on your device. The passkey entry may remain in your device's password manager; you can remove it there.</p>
           <p>Older links with data after # still work without a server record. Their data are not encrypted and are readable by anyone with the full link. Browsers do not send the fragment after # to the host. Copies of these links cannot be revoked.</p>
           <p>Links can remain in browser history, the clipboard, and messages. Services that receive them apply their own terms. Do not publish secrets or another person's details without permission.</p>
           <p>Railway hosts the website and short-link database. The host receives request metadata, including the IP address and requested page address. Payment pages contain no analytics, external fonts, or advertising trackers. When you open payment, the selected bank receives the payment details.</p>
         </section>
         <section>
           <h2>5. Deletion</h2>
-          <p>You can delete individual entries or reset local data in QRbek settings. Deleting the app removes its local storage. Export files and images you chose to save must be deleted separately by you.</p>
+          <p>You can delete individual entries or reset local data in QRbek settings. Deleting the app removes its local storage, not published pages or the server's link-owner account. Export files and images you chose to save must be deleted separately by you. For an older anonymous page or if every copy of a passkey is lost, email <a href="mailto:s7b5en@gmail.com">s7b5en@gmail.com</a>.</p>
         </section>
         <section>
           <h2>6. Children and changes</h2>

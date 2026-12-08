@@ -13,7 +13,7 @@ export function migratePageStore(database: DatabaseSync): void {
   database.exec("BEGIN IMMEDIATE");
   try {
     const version = Number(database.prepare("PRAGMA user_version").get()?.user_version);
-    if (version > 1) throw new Error("unsupported page store schema");
+    if (version > 2) throw new Error("unsupported page store schema");
     const columns = database.prepare("PRAGMA table_info(pages)").all();
     if (!columns.length) {
       database.exec(createPages("pages"));
@@ -36,7 +36,29 @@ export function migratePageStore(database: DatabaseSync): void {
       CREATE INDEX IF NOT EXISTS pages_expiry ON pages(expires_at);
       CREATE TABLE IF NOT EXISTS page_addresses (id TEXT PRIMARY KEY NOT NULL) STRICT;
       INSERT OR IGNORE INTO page_addresses (id) SELECT id FROM pages;
-      PRAGMA user_version = 1;
+      CREATE TABLE IF NOT EXISTS owner_pages (
+        id TEXT PRIMARY KEY NOT NULL,
+        owner_id TEXT NOT NULL,
+        page_id TEXT NOT NULL UNIQUE,
+        current_address TEXT NOT NULL,
+        revision INTEGER NOT NULL CHECK (revision >= 1)
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS owner_pages_owner ON owner_pages(owner_id);
+      CREATE TABLE IF NOT EXISTS owner_page_addresses (
+        address TEXT PRIMARY KEY NOT NULL,
+        owner_page_id TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS owner_addresses_page ON owner_page_addresses(owner_page_id);
+      CREATE TABLE IF NOT EXISTS owner_credentials (
+        credential_id TEXT PRIMARY KEY NOT NULL, owner_id TEXT NOT NULL,
+        public_key BLOB NOT NULL, counter INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS owner_challenges (
+        id TEXT PRIMARY KEY NOT NULL, mode TEXT NOT NULL, challenge TEXT NOT NULL,
+        owner_id TEXT, operation TEXT NOT NULL, expires_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS owner_challenges_expiry ON owner_challenges(expires_at);
+      PRAGMA user_version = 2;
     `);
     database.exec("COMMIT");
   } catch (error) {

@@ -9,7 +9,7 @@
     <meta http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; img-src 'self' data: blob:; style-src 'self'; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
     <title>QRbek — Ссылка на оплату</title>
-    <link rel="stylesheet" href="/styles.css?v=20261005">
+    <link rel="stylesheet" href="/styles.css?v=20261208-owner-deletion">
     <link rel="icon" href="/assets/mark.png">
   </head>
   <body class="builder-page">
@@ -18,11 +18,15 @@
       <header class="site-header">
         <a href="/" class="logo"
           aria-label="QRbek, на главную"><img src="/assets/mark.png" alt="" width="32" height="32"><span>QRbek</span></a>
-        <a href="/support.html" class="header-link">Помощь</a>
+        <nav class="header-nav" aria-label="Навигация">
+          <button type="button" id="manage-links" aria-haspopup="dialog">Мои ссылки</button>
+          <a href="/support.html" class="header-link">Помощь</a>
+        </nav>
       </header>
       <main id="main">
         <div class="page-heading">
-          <h1>Ссылка на оплату</h1>
+          <h1 id="builder-title" tabindex="-1">Ссылка на оплату</h1>
+          <p id="editing-address" class="current-address" hidden></p>
         </div>
         <form id="payment-form" class="builder-layout" novalidate>
           <section class="qr-inputs" aria-labelledby="qr-inputs-title">
@@ -49,6 +53,19 @@
             </details>
             <div class="metadata-fields">
               <label class="field">
+                <span>Срок ссылки</span>
+                <select id="page-lifetime" name="expiresInDays">
+                  <option value="permanent">Без срока</option>
+                  <option value="1">1 день</option>
+                  <option value="7">1 неделя</option>
+                  <option value="30">1 месяц</option>
+                  <option value="90">3 месяца</option>
+                  <option value="365" selected>1 год</option>
+                  <option value="1095">3 года</option>
+                </select>
+              </label>
+              <p id="owner-hint" class="owner-hint" hidden>Эту ссылку можно редактировать. Для сохранения нужен ключ доступа, для оплаты — нет.</p>
+              <label class="field">
                 <span>Свой адрес <small class="field-optional">необязательно</small></span>
                 <input id="page-slug" type="text" name="slug" maxlength="32"
                   autocapitalize="off" autocomplete="off" spellcheck="false"
@@ -60,14 +77,16 @@
               </label>
             </div>
             <div id="form-status" role="status" aria-live="polite" hidden></div>
+            <button id="cancel-confirm" type="button" class="button button-ghost" hidden>Отменить подтверждение</button>
             <div class="form-actions">
-              <button type="submit"
-                class="button button-primary">Создать ссылку</button>
+              <button id="publish" type="submit" class="button button-primary">Создать ссылку</button>
+              <button id="use-existing" type="submit" class="button" hidden>У меня уже есть ключ доступа</button>
+              <button id="preview-page" type="button" class="button">Предпросмотр</button>
               <button id="reset-form" type="button"
                 class="button button-ghost">Очистить</button>
             </div>
             <p
-              class="disclosure">Публичная ссылка без срока действия. Данные хранятся до удаления по запросу в поддержку. Фото не загружаются.</p>
+              id="publication-note" class="disclosure">Доступна всем по ссылке до конца срока. После этого данные страницы удаляются. Фото не загружаются.</p>
           </section>
         </form>
         <section id="success-panel" aria-labelledby="success-heading" hidden>
@@ -82,15 +101,39 @@
               rel="noopener">Открыть страницу ↗</a>
             <button id="share-link" type="button"
               class="button">Поделиться</button>
+            <button id="edit-published" type="button"
+              class="button" hidden>Редактировать</button>
             <button id="create-again" type="button"
               class="button button-ghost">Создать похожую</button>
           </div>
         </section>
       </main>
+      <dialog id="owner-dialog" aria-labelledby="owner-heading">
+        <div class="owner-dialog-head">
+          <h2 id="owner-heading" tabindex="-1">Мои ссылки</h2>
+          <button id="close-links" type="button" aria-label="Закрыть">×</button>
+        </div>
+        <p class="owner-intro">Постоянные ссылки, созданные с вашим ключом доступа.</p>
+        <p id="owner-status" role="status" aria-live="polite"></p>
+        <ul id="owner-list" aria-label="Постоянные ссылки"></ul>
+        <button id="retry-list" type="button" class="button" hidden>Выбрать ключ доступа</button>
+        <button id="owner-delete" type="button" class="button" aria-haspopup="dialog" hidden>Удалить владельца и ссылки</button>
+      </dialog>
+      <dialog id="owner-confirmation" aria-labelledby="owner-delete-title" aria-describedby="owner-delete-details">
+        <h2 id="owner-delete-title">Удалить владельца и ссылки?</h2>
+        <div id="owner-delete-details">
+          <p>Профиль владельца QRbek будет удалён безвозвратно. Все его постоянные страницы перестанут открываться. Прежние адреса нельзя будет занять снова.</p>
+          <p>QR-коды, контакты и история на устройстве останутся.</p>
+        </div>
+        <div class="owner-confirm-actions">
+          <button id="owner-delete-cancel" type="button" autofocus>Отмена</button>
+          <button id="owner-delete-confirm" type="button">Удалить</button>
+        </div>
+      </dialog>
       <footer
         class="site-footer"><a href="/support.html">Поддержка</a><a href="/privacy.html">Конфиденциальность</a></footer>
     </div>
     <script src="/vendor/jsqr.js"></script>
-    <script src="/app.js?v=20261202-tap" type="module"></script>
+    <script src="/creator.js?v=20261208-owner-deletion" type="module"></script>
   </body>
 </html>

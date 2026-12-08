@@ -1,5 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { BANKS, inspectQr, normalizePage, paymentTarget } from "./payment.js";
+import { createOwnerHandler } from "./owner-api.ts";
+import { associationDocument } from "./owner-domains.ts";
+import { errorResponse, HttpError, jsonResponse, methodNotAllowed, notFound, RateWindow, readJsonBody, securityHeaders } from "./page-http.ts";
 import {
   DEFAULT_PAGE_LIFETIME_DAYS,
   isValidPageLifetime,
@@ -35,6 +38,10 @@ const ASSETS: Record<string, true> = {
   "index.html": true,
   "pay.html": true,
   "app.js": true,
+  "creator.js": true,
+  "creator-qr.js": true,
+  "owner-passkey.js": true,
+  "page-ui.js": true,
   "payment.js": true,
   "page-expiry.js": true,
   "receiver-bank.js": true,
@@ -83,73 +90,6 @@ export type ServerOptions = {
   now?: () => number;
 };
 
-class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-    readonly headers: Record<string, string> = {},
-  ) {
-    super(message);
-  }
-}
-
-class RateWindow {
-  private readonly events: number[] = [];
-  constructor(
-    private readonly limit: number,
-    private readonly windowMs: number,
-    private readonly now: () => number,
-  ) {}
-
-  allow(): boolean {
-    const cutoff = this.now() - this.windowMs;
-    while (this.events.length && this.events[0] <= cutoff) this.events.shift();
-    if (this.events.length >= this.limit) return false;
-    this.events.push(this.now());
-    return true;
-  }
-}
-
-const securityHeaders = (contentType?: string): Record<string, string> => ({
-  ...(contentType ? { "Content-Type": contentType } : {}),
-  "Referrer-Policy": "no-referrer",
-  "X-Content-Type-Options": "nosniff",
-  "X-Frame-Options": "DENY",
-  "Cross-Origin-Resource-Policy": "same-origin",
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-  "Cache-Control": "no-store",
-});
-
-const jsonResponse = (
-  value: unknown,
-  status = 200,
-  extraHeaders: Record<string, string> = {},
-): Response =>
-  new Response(JSON.stringify(value), {
-    status,
-    headers: {
-      ...securityHeaders("application/json; charset=utf-8"),
-      ...extraHeaders,
-    },
-  });
-
-const notFound = (): Response =>
-  new Response("Not found", { status: 404, headers: securityHeaders() });
-
-const methodNotAllowed = (allow: string): Response =>
-  new Response("Method not allowed", {
-    status: 405,
-    headers: { ...securityHeaders(), Allow: allow },
-  });
-
-const errorResponse = (error: HttpError): Response =>
-  jsonResponse(
-    { error: error.code, message: error.message },
-    error.status,
-    error.headers,
-  );
-
 const configuredInteger = (
   name: string,
   fallback: number,
@@ -179,61 +119,6 @@ const normalizeOrigin = (value: string): string => {
     throw new Error("PUBLIC_ORIGIN must be an HTTP(S) origin");
   }
   return url.origin;
-};
-
-const readBoundedBody = async (
-  request: Request,
-  maxBytes: number,
-): Promise<string> => {
-  const declared = request.headers.get("content-length");
-  if (declared !== null) {
-    const length = Number(declared);
-    if (!Number.isSafeInteger(length) || length < 0) {
-      throw new HttpError(
-        400,
-        "invalid_request",
-        "Некорректная длина запроса.",
-      );
-    }
-    if (length > maxBytes) {
-      throw new HttpError(413, "request_too_large", "Запрос слишком большой.");
-    }
-  }
-  if (!request.body) {
-    throw new HttpError(400, "invalid_json", "Некорректный JSON.");
-  }
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      total += part.value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel();
-        throw new HttpError(
-          413,
-          "request_too_large",
-          "Запрос слишком большой.",
-        );
-      }
-      chunks.push(part.value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const body = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(body);
-  } catch {
-    throw new HttpError(400, "invalid_json", "Некорректный JSON.");
-  }
 };
 
 const assertEnvelope = (
@@ -338,6 +223,8 @@ const serveAsset = async (
   }
 };
 
+const publicPath = (id: string) => id.startsWith("@") ? `/${id}` : `/p/${id}`;
+
 export const createHandler = (
   options: ServerOptions,
 ): (request: Request) => Promise<Response> => {
@@ -359,12 +246,21 @@ export const createHandler = (
     ? undefined
     : normalizeOrigin(options.publicOrigin);
   const limiter = new RateWindow(rateLimit, rateWindowMs, now);
+  const owner = createOwnerHandler({ store: options.store, publicOrigin, rateLimit, rateWindowMs, now, maxBodyBytes, validateSlug, validatePage });
 
   return async (request: Request): Promise<Response> => {
     try {
       const url = new URL(request.url);
       const pathname = url.pathname;
       const isLegacyHost = url.host === LEGACY_ORIGIN.host;
+      if (pathname.startsWith("/api/owner/")) return await owner(request, pathname);
+      const association = associationDocument(pathname);
+      if (association) {
+        if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD");
+        return new Response(request.method === "HEAD" ? null : JSON.stringify(association), {
+          headers: securityHeaders("application/json; charset=utf-8"),
+        });
+      }
       if (pathname === "/health") {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return methodNotAllowed("GET, HEAD");
@@ -393,25 +289,7 @@ export const createHandler = (
             { "Retry-After": String(Math.ceil(rateWindowMs / 1000)) },
           );
         }
-        const contentType = request.headers.get("content-type")?.split(
-          ";",
-          1,
-        )[0].trim().toLowerCase();
-        if (contentType !== "application/json") {
-          throw new HttpError(
-            415,
-            "invalid_content_type",
-            "Ожидается Content-Type application/json.",
-          );
-        }
-        const body = await readBoundedBody(request, maxBodyBytes);
-        let envelope: unknown;
-        try {
-          envelope = JSON.parse(body);
-        } catch {
-          throw new HttpError(400, "invalid_json", "Некорректный JSON.");
-        }
-        const parsed = assertEnvelope(envelope);
+        const parsed = assertEnvelope(await readJsonBody(request, maxBodyBytes));
         const slug = validateSlug(parsed.slug);
         const page = await validatePage(parsed.page);
         let record;
@@ -471,7 +349,17 @@ export const createHandler = (
             "Ссылка не найдена или срок её действия истёк.",
           );
         }
-        return jsonResponse({ ...record.page, expiresAt: record.expiresAt });
+        const canonical = options.store.getCanonicalAddress(apiId);
+        return jsonResponse({ ...record.page, expiresAt: record.expiresAt }, 200,
+          canonical ? { "X-QRbek-Canonical-Path": publicPath(canonical) } : {});
+      }
+      const pageId = pathname.startsWith("/@") ? readPageId(pathname, "/") : readPageId(pathname, "/p/");
+      if (pageId !== null && (request.method === "GET" || request.method === "HEAD")) {
+        const canonical = options.store.getCanonicalAddress(pageId);
+        if (canonical !== null && canonical !== pageId) {
+          const location = `${isLegacyHost && publicOrigin ? publicOrigin : ""}${publicPath(canonical)}${url.search}`;
+          return new Response(null, { status: 302, headers: { ...securityHeaders(), Location: location } });
+        }
       }
       // Redirect documents only: already-open legacy tabs still need their
       // same-origin API and assets. Omitting a fragment preserves #p and #draft.
@@ -489,9 +377,6 @@ export const createHandler = (
           },
         });
       }
-      const pageId = pathname.startsWith("/@")
-        ? readPageId(pathname, "/")
-        : readPageId(pathname, "/p/");
       if (pageId !== null) {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return methodNotAllowed("GET, HEAD");
@@ -546,7 +431,8 @@ const start = (): void => {
       86_400_000,
     ),
   });
-  Deno.serve({ port, hostname: "0.0.0.0" }, handler);
+  const hostname = publicOrigin && new URL(publicOrigin).hostname === "localhost" ? "127.0.0.1" : "0.0.0.0";
+  Deno.serve({ port, hostname }, handler);
 };
 
 if (import.meta.main) start();
